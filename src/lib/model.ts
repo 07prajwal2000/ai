@@ -13,7 +13,7 @@ import {
 	type ToolSet,
 } from "ai";
 import { errorMessage, validatedSchema } from "./schema";
-import { tracedModel } from "./telemetry";
+import { type Tracing, tracedModel, tracesParam } from "./telemetry";
 
 /** the params LLM Call and Agent share */
 export const modelParams = {
@@ -69,6 +69,7 @@ export const modelParams = {
 		default: false,
 		tab: "Settings",
 	}),
+	traces: tracesParam,
 };
 
 export type ModelValues = ParamValues<typeof modelParams>;
@@ -114,7 +115,7 @@ export function shouldFailOver(error: unknown, signal?: AbortSignal): boolean {
  * conversation) and later calls start from the model that worked.
  * ponytail: a stream that fails after it opened is not retried on the next model
  */
-function failoverModel(ctx: BlockContext, p: ModelValues, models: LanguageModelV4[]) {
+function failoverModel(ctx: BlockContext, tracing: Tracing, models: LanguageModelV4[]) {
 	let at = 0;
 	const causes: string[] = [];
 	const attempt = async <T>(
@@ -126,9 +127,7 @@ function failoverModel(ctx: BlockContext, p: ModelValues, models: LanguageModelV
 				? { "fluxify.ai.fallback.index": i, "fluxify.ai.fallback.error": causes[i] }
 				: {};
 			try {
-				const r = await call(
-					tracedModel(ctx, models[i] as LanguageModelV4, p.recordContent, extra),
-				);
+				const r = await call(tracedModel(ctx, models[i] as LanguageModelV4, tracing, extra));
 				at = i;
 				return r;
 			} catch (error) {
@@ -178,9 +177,9 @@ async function resolveModels(ctx: BlockContext, p: ModelValues) {
  * One generation (one model call, or a tool loop when `tools` are given):
  * streamed to the SSE handle when one is set, traced per model call.
  */
-export async function callModel(ctx: BlockContext, p: ModelValues, extra: Extra) {
+export async function callModel(ctx: BlockContext, p: ModelValues, tracing: Tracing, extra: Extra) {
 	if (!extra.messages.length) throw new Error("set a prompt or messages");
-	const { model, used } = failoverModel(ctx, p, await resolveModels(ctx, p));
+	const { model, used } = failoverModel(ctx, tracing, await resolveModels(ctx, p));
 	const signals = [runSignal(ctx), p.sse ? ctx.sse.signal(p.sse) : undefined, extra.signal].filter(
 		(s): s is AbortSignal => !!s,
 	);

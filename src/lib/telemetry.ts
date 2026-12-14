@@ -1,17 +1,43 @@
 import type { LanguageModelV4, LanguageModelV4StreamPart } from "@ai-sdk/provider";
-import type { BlockContext } from "@fluxify/sdk/blocks";
+import { type BlockContext, type IntegrationId, param } from "@fluxify/sdk/blocks";
 import { type LanguageModelMiddleware, wrapLanguageModel } from "ai";
 import { type CompactionInput, runCompaction, type Strategy } from "../compaction";
 import type { Decision } from "./approval";
 
 // Span names and attributes follow the OpenTelemetry GenAI semantic conventions.
 // Prompts, answers, tool arguments and results are only recorded with `record`.
+// A span given a `tracer` also goes to the block's Traces destination.
 
 type Attrs = Record<string, string | number | boolean | string[] | undefined>;
 type CallOptions = Parameters<LanguageModelV4["doGenerate"]>[0];
 type Usage = { inputTokens: { total?: number }; outputTokens: { total?: number } };
 
 const json = (value: unknown) => JSON.stringify(value);
+
+/** what a run records and where else its spans go; see `tracingOf` */
+export type Tracing = {
+	record: boolean;
+	tracer?: NonNullable<Parameters<BlockContext["span"]>[2]>["tracer"];
+};
+
+/** the param of LLM Call, Agent and Compactor */
+export const tracesParam = param.integration({
+	kind: "observability",
+	tags: ["traces"],
+	label: "Traces destination",
+	description:
+		"Also sends this block's trace steps to this destination. Empty: only the run's trace and the project's destination",
+	tab: "Settings",
+});
+
+/** a block's trace settings; call once per run */
+export const tracingOf = async (
+	ctx: BlockContext,
+	p: { recordContent: boolean; traces?: IntegrationId<"observability"> },
+): Promise<Tracing> => ({
+	record: p.recordContent,
+	tracer: p.traces ? await ctx.telemetry.tracer(p.traces) : undefined,
+});
 
 function requestAttributes(model: LanguageModelV4, o: CallOptions, record: boolean): Attrs {
 	return {
@@ -61,7 +87,7 @@ const clean = (attrs: Attrs) =>
 export function tracedModel(
 	ctx: BlockContext,
 	model: LanguageModelV4,
-	record: boolean,
+	{ record, tracer }: Tracing,
 	extra: Attrs = {},
 ): LanguageModelV4 {
 	const name = `chat ${model.modelId}`;
@@ -74,7 +100,7 @@ export function tracedModel(
 					span.setAttributes(clean(responseAttributes(r, r.content, record)));
 					return r;
 				},
-				{ attributes: clean({ ...requestAttributes(model, params, record), ...extra }) },
+				{ attributes: clean({ ...requestAttributes(model, params, record), ...extra }), tracer },
 			),
 		wrapStream: ({ doStream, params }) =>
 			new Promise((resolve, reject) => {
@@ -109,7 +135,10 @@ export function tracedModel(
 								resolve({ ...result, stream });
 							});
 						},
-						{ attributes: clean({ ...requestAttributes(model, params, record), ...extra }) },
+						{
+							attributes: clean({ ...requestAttributes(model, params, record), ...extra }),
+							tracer,
+						},
 					)
 					// before the stream opened this rejects the call; after, the stream itself carries the error
 					.catch(reject);
@@ -126,7 +155,7 @@ export function toolSpan<T>(
 	ctx: BlockContext,
 	tool: { name: string; description?: string },
 	call: { toolCallId: string; input: unknown; approval?: Decision },
-	record: boolean,
+	{ record, tracer }: Tracing,
 	fn: () => Promise<T>,
 	attributes?: (result: T) => Attrs,
 ): Promise<T> {
@@ -140,6 +169,7 @@ export function toolSpan<T>(
 			return result;
 		},
 		{
+			tracer,
 			attributes: clean({
 				"gen_ai.operation.name": "execute_tool",
 				"gen_ai.tool.name": tool.name,
@@ -166,7 +196,12 @@ export const runAttributes = (r: {
 	});
 
 /** one compaction in a `compaction <strategy>` span, with what it did */
-export function tracedCompaction(ctx: BlockContext, strategy: Strategy, input: CompactionInput) {
+export function tracedCompaction(
+	ctx: BlockContext,
+	strategy: Strategy,
+	input: CompactionInput,
+	{ tracer }: Tracing,
+) {
 	return ctx.span(
 		`compaction ${strategy.name}`,
 		async (span) => {
@@ -181,6 +216,6 @@ export function tracedCompaction(ctx: BlockContext, strategy: Strategy, input: C
 			);
 			return r;
 		},
-		{ attributes: { "fluxify.compaction.strategy": strategy.name } },
+		{ attributes: { "fluxify.compaction.strategy": strategy.name }, tracer },
 	);
 }

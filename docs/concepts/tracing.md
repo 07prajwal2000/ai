@@ -97,7 +97,7 @@ A summary's model call shows inside it as a `chat <model>` step.
 
 By default the trace holds only names, models, settings and token counts. Prompts, answers, tool arguments and tool results often hold personal or secret data, so they are left out.
 
-Turn on **Record content in traces** (Settings tab of LLM Call and Agent) to add them. It is a per-block switch: turn it on where you are debugging, and leave it off where the data is sensitive.
+Turn on **Record content in traces** (Settings tab of LLM Call and Agent, and on a summarizing Compactor) to add them. It is a per-block switch: turn it on where you are debugging, and leave it off where the data is sensitive.
 
 ::: warning
 Execution recordings still show each block's input and output, whatever this switch says. The switch only covers the trace steps described on this page.
@@ -105,5 +105,6 @@ Execution recordings still show each block's input and output, whatever this swi
 
 ## Where to see them
 
+- **In an AI observability tool.** Pick a **Traces destination** on an [LLM Call](/blocks/llm-call#send-traces-to-a-destination), [Agent](/blocks/agent#send-traces-to-a-destination) or [Compactor](/blocks/compactor#send-traces-to-a-destination) to send that block's steps there, on top of the places below.
 - **In Fluxify.** With [execution recording](https://docs.fluxify.rest/concepts/execution-recording) on, open a run under **Track Execution** and click the LLM Call or Agent block. Its steps are listed with their timing, and each step's attributes show under **Attributes**.
 - **In your own tool.** Pick a traces destination (an OpenTelemetry integration) under **Project settings → Telemetry**, and turn tracing on for the route. The steps are exported with the route's trace. See [Telemetry Configuration](https://docs.fluxify.rest/concepts/telemetry-configuration).

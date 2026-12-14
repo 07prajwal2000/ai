@@ -1,6 +1,7 @@
 import { block, handle } from "@fluxify/sdk/blocks";
 import { NoObjectGeneratedError } from "ai";
 import { callModel, inputMessages, modelParams } from "../../lib/model";
+import { tracingOf } from "../../lib/telemetry";
 
 export default block({
 	name: "fluxify/ai/llm/call",
@@ -30,6 +31,7 @@ export default block({
 | Fallback models (Settings tab) | No | | Models to try, in order, when the model fails with a provider error, 429, 5xx or timeout. Each is a model id of the same integration, or \`{ "llm": integration id, "model": model id }\` |
 | Retries (Settings tab) | No | \`2\` | Tries again after a failed request or an object that does not match the schema |
 | Record content in traces (Settings tab) | No | Off | Adds the prompt and the answer to the trace |
+| Traces destination (Settings tab) | No | | An observability integration that also gets this block's trace steps |
 
 ## Outputs
 | Handle | When | Output |
@@ -56,21 +58,23 @@ Entrypoint → LLM Call (Output: object, Prompt: js:input.text,
 - With an **SSE handle**, every piece of text is sent as a \`text-delta\` event, and a \`finish\` event closes the answer. The stream stays open, so later blocks can keep using it. A retried object answer is streamed again.
 - The run stops when the caller disconnects or, while streaming, when the stream's client leaves.
 - Every model call shows in the trace as a \`chat <model>\` step with the model, finish reason and token counts. A fallback's step also records \`fluxify.ai.fallback.index\` and \`fluxify.ai.fallback.error\`, the error that caused the switch.
+- With a **Traces destination**, the same steps are also sent there, apart from the project's own destination. Prompts and answers are only in them with **Record content in traces**.
 - Fallback models are never tried after an abort or a 4xx other than 429. When every model fails, the last error is the failure.
 
 ## Related blocks
 - **Agent**: a model that calls tools in a loop.
 - **Memory**: load a conversation before the call and save the reply after it.`,
 	invoke: ["sync"],
-	permissions: { integrations: ["ai"] },
+	permissions: { integrations: ["ai", "observability"] },
 	tabs: ["General", "Settings", "Streaming"],
 	params: modelParams,
 	handles: { out: [handle.out("success"), handle.out("failure")] },
 	async run({ params, ctx }) {
 		const messages = inputMessages(params);
+		const tracing = await tracingOf(ctx, params);
 		for (let attempt = 0; ; attempt++) {
 			try {
-				const r = await callModel(ctx, params, { messages });
+				const r = await callModel(ctx, params, tracing, { messages });
 				return {
 					output: {
 						text: r.text,

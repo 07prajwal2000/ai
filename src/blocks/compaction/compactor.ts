@@ -1,7 +1,7 @@
 import { block, handle, param } from "@fluxify/sdk/blocks";
 import type { LanguageModel } from "ai";
 import { type Strategy, slidingWindow, summarize } from "../../compaction";
-import { tracedCompaction, tracedModel } from "../../lib/telemetry";
+import { tracedCompaction, tracedModel, tracesParam, tracingOf } from "../../lib/telemetry";
 
 const summarizing = { strategy: "summarize" } as const;
 const sliding = { strategy: "sliding window" } as const;
@@ -32,6 +32,8 @@ export default block({
 | Summary prompt (summarize) | No | A built-in prompt | Instructions for the summary |
 | Messages (run) | Yes, to run | | Code that returns the AI SDK messages to compact |
 | Context window (run) | No | \`128000\` | The model's context window, in tokens |
+| Record content in traces (summarize) | No | Off | Adds the summary call's messages and answer to the trace |
+| Traces destination | No | | An observability integration that also gets this block's trace steps |
 
 ## Outputs
 | Handle | When | Output |
@@ -61,6 +63,7 @@ Memory (load) → Compactor (run, Messages: return input, AI integration: openai
 - It never drops a system message or the latest user message, and never splits a tool call from its result. A result that would, or a strategy that fails, leaves the conversation as it was and records the error in the event.
 - The Agent sends the compacted messages to the model from then on. What it saves to **Memory** is unchanged: every message, plus the summary, flagged, so the next load can start from it.
 - Each compaction shows in the step's \`compactions\` (On step, the SSE \`step\` event, \`steps\`) and as a \`compaction <strategy>\` step in the trace.
+- A **Traces destination** also gets this block's steps: the compaction with \`run\`, and a summary call by its own **AI integration**. On an Agent, the compaction step goes to the Agent's destination.
 
 ## Related blocks
 - **Agent**: runs it through its **Compaction** handle.
@@ -68,7 +71,7 @@ Memory (load) → Compactor (run, Messages: return input, AI integration: openai
 - **Memory**: stores the summary and loads from it.`,
 	// the output holds functions, which only a sync call can pass on
 	invoke: ["sync"],
-	permissions: { integrations: ["ai"] },
+	permissions: { integrations: ["ai", "observability"] },
 	params: {
 		operation: param.select({
 			label: "Operation",
@@ -132,13 +135,23 @@ Memory (load) → Compactor (run, Messages: return input, AI integration: openai
 			integer: true,
 			visibleWhen: running,
 		}),
+		recordContent: param.boolean({
+			label: "Record content in traces",
+			description:
+				"Adds the summary call's messages and answer to the trace. Off: only names, models and token counts",
+			default: false,
+			visibleWhen: summarizing,
+		}),
+		// the Compactor has no Settings tab
+		traces: { ...tracesParam, tab: undefined },
 	},
 	handles: { out: [handle.out("source")] },
 	async run({ params: p, ctx }) {
+		const tracing = await tracingOf(ctx, p);
 		let model: LanguageModel | undefined;
 		if (p.strategy === "summarize" && p.llm) {
 			const ai = await ctx.integrations.get<"ai">(p.llm);
-			model = tracedModel(ctx, ai.languageModel(p.model || undefined), false);
+			model = tracedModel(ctx, ai.languageModel(p.model || undefined), tracing);
 		}
 		const threshold = p.threshold ?? undefined;
 		const strategy: Strategy =
@@ -150,14 +163,15 @@ Memory (load) → Compactor (run, Messages: return input, AI integration: openai
 		if (!Array.isArray(messages)) throw new Error("messages must be a list of AI SDK messages");
 		if (p.strategy === "summarize" && !model)
 			throw new Error("set an AI integration to summarize outside an Agent");
-		const r = await tracedCompaction(ctx, strategy, {
+		const input = {
 			messages,
 			contextWindow: p.contextWindow,
 			state: undefined,
 			// only summarize asks a model, and it has its own here
 			model: model as LanguageModel,
 			signal: ctx.signal,
-		});
+		};
+		const r = await tracedCompaction(ctx, strategy, input, tracing);
 		return { output: { messages: r.messages, event: r.event ?? null, persist: r.persist ?? [] } };
 	},
 });

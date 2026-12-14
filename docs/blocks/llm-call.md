@@ -33,6 +33,7 @@ Sends a prompt to the model of an AI integration and returns its answer, as text
 | Fallback models (Settings tab) | No | | Models to try, in order, when the model fails. Each is a model id of the same AI integration, or `{ "llm": integration id, "model": model id }`. See [Fallback models](#fallback-models) |
 | Retries (Settings tab) | No | `2` | Tries again after a failed request or an object that does not match the schema. Up to `10` |
 | Record content in traces (Settings tab) | No | Off | Adds the prompt and the answer to the trace |
+| Traces destination (Settings tab) | No | | An observability integration that also gets this block's trace steps. See [Send traces to a destination](#send-traces-to-a-destination) |
 
 ## Outputs
 
@@ -81,6 +82,14 @@ For `"Invoice 42: two chairs, 120.50 EUR in total"`, the output is:
 - The failed call shows in the trace as its own `chat <model>` step. The step of the model that answered records `fluxify.ai.fallback.index` and `fluxify.ai.fallback.error`, the error that caused the switch.
 - With an **SSE handle**, a stream that cannot open moves to the next model. A stream that breaks after it opened does not.
 - **Retries** only repeat after every model failed.
+
+## Send traces to a destination
+
+Pick a **Traces destination** to also send this block's trace steps to an observability tool made for AI, such as Langfuse, apart from where the rest of your project's traces go. The list shows the project's observability integrations that can take traces. You do not need tracing turned on for the route.
+
+Each model call arrives as a `chat <model>` step with the model, token counts and timing, one more for every fallback tried. The run's trace keeps its own copy. Left empty, nothing changes.
+
+Prompts and answers are left out, both here and in the run's trace, unless **Record content in traces** is on. Turn it on only when the destination may hold that data: it can include personal data.
 
 ## Related blocks
 
