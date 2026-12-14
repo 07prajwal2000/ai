@@ -28,6 +28,8 @@ Shortens a conversation that is getting close to the model's context window: it 
 | Summary prompt (summarize) | No | A built-in prompt | Instructions for the summary |
 | Messages (run) | Yes, to run | | Code that returns the AI SDK messages to compact |
 | Context window (run) | No | `128000` | The model's context window, in tokens. On an Agent, its own **Context window** setting counts |
+| Record content in traces (summarize) | No | Off | Adds the summary call's messages and answer to the trace |
+| Traces destination | No | | An observability integration that also gets this block's trace steps. See [Send traces to a destination](#send-traces-to-a-destination) |
 
 ## Outputs
 
@@ -78,6 +80,17 @@ The `event` of a summary:
 - Each compaction shows in the step's `compactions` (On step, the SSE `step` event, `steps`) and as a `compaction <strategy>` step in the [trace](/concepts/tracing).
 
 See [Compaction](/concepts/compaction) for the rules every strategy follows.
+
+## Send traces to a destination
+
+Pick a **Traces destination** to also send this block's trace steps to an observability tool made for AI, such as Langfuse, apart from where the rest of your project's traces go. The list shows the project's observability integrations that can take traces. You do not need tracing turned on for the route.
+
+- With **Operation** `run`, the `compaction <strategy>` step is sent, with the summary's model call inside it.
+- On an Agent, the Agent's own **Traces destination** gets the compaction step, and the summary call too when the agent's model writes it. When the Compactor has its own **AI integration**, set the destination on the Compactor to send that call.
+
+Left empty, nothing changes.
+
+The summary call's messages and answer are left out unless the Compactor's **Record content in traces** is on. Turn it on only when the destination may hold that data: it can include personal data.
 
 ## Related blocks
 

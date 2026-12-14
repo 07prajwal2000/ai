@@ -7,7 +7,7 @@ import {
 	tool,
 } from "ai";
 import { validatedSchema } from "../../lib/schema";
-import { toolSpan } from "../../lib/telemetry";
+import { type Tracing, toolSpan } from "../../lib/telemetry";
 import { type FlatTool, type Group, LOAD_TOOLS, lazyTools, SEARCH_TOOLS } from "../../lib/tools";
 
 const SEARCH_DESCRIPTION =
@@ -23,7 +23,7 @@ const LOAD_DESCRIPTION =
  */
 export function lazySupport(
 	ctx: BlockContext,
-	record: boolean,
+	tracing: Tracing,
 	all: ToolSet,
 	found: FlatTool[],
 	groups: Group[],
@@ -54,7 +54,7 @@ export function lazySupport(
 				ctx,
 				{ name: SEARCH_TOOLS, description: SEARCH_DESCRIPTION },
 				{ toolCallId, input },
-				record,
+				tracing,
 				async () => {
 					const { query, prefix } = input as { query: string; prefix?: string };
 					return lazy.search(query, prefix);
@@ -77,7 +77,7 @@ export function lazySupport(
 				ctx,
 				{ name: LOAD_TOOLS, description: LOAD_DESCRIPTION },
 				{ toolCallId, input },
-				record,
+				tracing,
 				async () => {
 					const r = { loaded: [] as string[], unknown: [] as string[], notLoaded: [] as string[] };
 					for (const name of (input as { names: string[] }).names) {
@@ -109,7 +109,10 @@ export function lazySupport(
 						`tool '${name}' is not loaded, and this run already loaded ${maxLoaded} tools`,
 					);
 			},
-			{ attributes: { "gen_ai.tool.name": name, "fluxify.tools.auto_loaded": true } },
+			{
+				attributes: { "gen_ai.tool.name": name, "fluxify.tools.auto_loaded": true },
+				tracer: tracing.tracer,
+			},
 		);
 		// `step` is what the SDK parses and runs this step against: the call runs now
 		(step as ToolSet)[name] = all[name] as ToolSet[string];

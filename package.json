@@ -1,6 +1,6 @@
 {
 	"name": "@fluxify/ai",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"description": "Official AI agent blocks for Fluxify: LLM calls, tool-calling agents, MCP and lazy-loaded tools, memory and context compaction, traced with OpenTelemetry GenAI.",
 	"keywords": [
 		"fluxify",
@@ -79,5 +79,8 @@
 		"vitepress": "^1.6.4",
 		"vitepress-plugin-llms": "^1.14.0",
 		"zod": "^4.0.0"
+	},
+	"overrides": {
+		"@fluxify/sdk": ">=2026.12.1001"
 	}
 }

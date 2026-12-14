@@ -118,6 +118,16 @@ The same setting as on [LLM Call](/blocks/llm-call#fallback-models), with the sa
 - Each `chat <model>` step records the model it called. A step that moved over records `fluxify.ai.fallback.index` and `fluxify.ai.fallback.error`.
 - Another run starts again from the main model.
 
+## Send traces to a destination
+
+Pick a **Traces destination** to also send this block's trace steps to an observability tool made for AI, such as Langfuse, apart from where the rest of your project's traces go. The list shows the project's observability integrations that can take traces. You do not need tracing turned on for the route.
+
+The whole run arrives as one `invoke_agent` step with its model calls, tool calls and compactions inside. The run's trace keeps its own copy. Left empty, nothing changes.
+
+An AI block inside a tool's chain, such as a second Agent, shows up under the outer `invoke_agent` when it has a **Traces destination** too. Its steps are not sent when its own setting is empty. Other blocks in the chain (HTTP, database and so on) are not sent: they stay in the run's trace and the project's destination.
+
+Prompts and answers are left out, both here and in the run's trace, unless **Record content in traces** is on. Turn it on only when the destination may hold that data: it can include personal data.
+
 ## Related blocks
 
 - [Tool](/blocks/tool): one tool, made of your own blocks.

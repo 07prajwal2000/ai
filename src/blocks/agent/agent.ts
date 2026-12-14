@@ -20,7 +20,7 @@ import {
 import type { MemoryRequest, StepEvent } from "../../lib/memory";
 import { callModel, inputMessages, modelParams } from "../../lib/model";
 import { errorMessage, validatedSchema } from "../../lib/schema";
-import { runAttributes, toolSpan, tracedCompaction } from "../../lib/telemetry";
+import { runAttributes, toolSpan, tracedCompaction, tracingOf } from "../../lib/telemetry";
 import { flattenTools } from "../../lib/tools";
 import { lazySupport } from "./lazy";
 
@@ -118,6 +118,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 - Compaction never changes what is saved to **Memory**: every message is saved. A strategy that fails, or returns messages that drop a system message or the latest user message or split a tool call from its result, leaves the conversation as it was. The step's \`compactions\` holds what happened, with the error.
 - With object output, the last step's answer must match the schema. The run is not repeated when it does not, since tools may already have acted.
 - The trace shows one \`invoke_agent\` step, with a \`chat <model>\` step per model call and an \`execute_tool <name>\` step per tool call inside it, and a \`compaction <strategy>\` step before each model call when **Compaction** is wired.
+- With a **Traces destination**, the same steps are also sent there, apart from the project's own destination. An AI block in a tool's chain that has one too shows up inside this run's \`invoke_agent\` step.
 
 ## Tool approval
 - A tool's **Approval** decides each call: run it, reject it (the model is told), or hold it.
@@ -138,7 +139,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 - **Compactor** and **Custom Compaction**: keep a long conversation inside the context window.
 - **LLM Call**: one model call, no tools.`,
 	invoke: ["sync"],
-	permissions: { integrations: ["ai"] },
+	permissions: { integrations: ["ai", "observability"] },
 	tabs: ["General", "Tools", "Settings", "Streaming"],
 	params: {
 		...modelParams,
@@ -193,6 +194,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 		],
 	},
 	async run({ params: p, ctx, executeHandle }) {
+		const tracing = await tracingOf(ctx, p);
 		// a branch hands one tool (Tool), a list (MCP Tools) or a lazy group; one that failed is `{ error }`
 		const { tools: found, groups } = flattenTools(await executeHandle("tools"), (m) =>
 			ctx.vars.logger.logWarn(m),
@@ -205,7 +207,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 				ctx,
 				found.find((t) => t.name === name) ?? { name },
 				{ toolCallId, input, approval },
-				p.recordContent,
+				tracing,
 				async () => undefined,
 			);
 		const tools: ToolSet = {};
@@ -222,7 +224,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 						ctx,
 						t,
 						{ toolCallId, input, approval: decisions.get(toolCallId) },
-						p.recordContent,
+						tracing,
 						() => t.call(input, abortSignal),
 					),
 			});
@@ -291,7 +293,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 		const past = answered.length ? answersLast(history ?? [], answered) : (history ?? []);
 		const resumeInput = answered.length && input.length ? input : undefined;
 		const lazy = groups.length
-			? lazySupport(ctx, p.recordContent, tools, found, groups, [...past, ...input], p.maxLoaded)
+			? lazySupport(ctx, tracing, tools, found, groups, [...past, ...input], p.maxLoaded)
 			: undefined;
 		// before each step: compaction, then the tools the step may call
 		let state: unknown;
@@ -303,14 +305,15 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 				resumeInput && !steps.length ? [...step.messages, ...resumeInput] : step.messages;
 			let compacted = messages !== step.messages ? messages : undefined;
 			if (strategy) {
-				const r = await tracedCompaction(ctx, strategy, {
+				const input = {
 					messages,
 					usage: steps.at(-1)?.usage,
 					contextWindow: p.contextWindow,
 					state,
 					model,
 					signal: ctx.signal,
-				});
+				};
+				const r = await tracedCompaction(ctx, strategy, input, tracing);
 				state = r.state;
 				persist = r.persist ?? persist;
 				if (r.event) compactions.push(r.event);
@@ -330,7 +333,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 		const r = await ctx.span(
 			"invoke_agent",
 			async (span) => {
-				const r = await callModel(ctx, p, {
+				const r = await callModel(ctx, p, tracing, {
 					messages: resumeInput ? past : [...past, ...input],
 					tools,
 					toolChoice: p.toolChoice,
@@ -372,7 +375,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 				});
 				return r;
 			},
-			{ attributes: { "gen_ai.operation.name": "invoke_agent" } },
+			{ attributes: { "gen_ai.operation.name": "invoke_agent" }, tracer: tracing.tracer },
 		);
 
 		const run = { steps, usage: r.usage, finishReason: r.finishReason };

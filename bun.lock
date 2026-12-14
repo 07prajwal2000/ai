@@ -26,6 +26,9 @@
       },
     },
   },
+  "overrides": {
+    "@fluxify/sdk": ">=2026.12.1001",
+  },
   "packages": {
     "@11ty/gray-matter": ["@11ty/gray-matter@3.0.0", "", { "dependencies": { "js-yaml": "^5.2.2", "section-matter": "^1.0.0" } }, "sha512-mi6KB36DZCpCfCb9XP3NtDDNXe1N0jKtuFj9mTCZNy5H7vTabODyMgFmmOiGIGJKt+i8mJqEb/REtK+JTEzlpQ=="],
 
@@ -830,8 +833,6 @@
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "zwitch": ["zwitch@2.0.4", "", {}, "sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A=="],
-
-    "@fluxify/cli/@fluxify/sdk": ["@fluxify/sdk@2026.12.401", "", { "peerDependencies": { "@ai-sdk/provider": "^4.0.0", "@aws-sdk/client-sqs": "^3.1130.0", "@nats-io/jetstream": "3.4.0", "@platformatic/kafka": "^2.11.0", "@types/bun": "^1.4.0", "@types/memcached": "^2.2.10", "ai": "^7.0.0", "amqplib": "^2.2.0", "ioredis": "^5.11.1", "memcached": "^2.2.2", "mongodb": "7.2.0", "mysql2": "^3.18.1", "zod": "^4.0.0" } }, "sha512-q/nt3Yr0ckDcJJbNiQRxsdbmvBihzUiiag446QHwzyDI9QzzNnK32Ij7mKsEssUTbkFXp/wozlBshfd2uwDGlw=="],
 
     "@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
