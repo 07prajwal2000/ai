@@ -17,7 +17,7 @@ The steps and their attributes follow the [OpenTelemetry GenAI conventions](http
 | `execute_tool <name>` | Agent | Once per tool call, like `execute_tool get_order` |
 | `auto_load_tool <name>` | Agent | A lazy tool the model called before loading it, loaded on the spot |
 | `compaction <strategy>` | Agent, Compactor | Before each model call when the Agent's **Compaction** handle is wired, and each time a Compactor runs on its own |
-| `invoke_agent` | Agent | Once per run, around all of its model and tool calls |
+| `invoke_agent`, or `invoke_agent <name>` | Agent | Once per run, around all of its model and tool calls. The name is the Agent's **Agent name**, when set |
 
 An agent run that called one tool looks like this:
 
@@ -28,6 +28,8 @@ Agent
    ├─ execute_tool get_order
    └─ chat gpt-4o-mini           (step 1: answers)
 ```
+
+With `support-bot` as the Agent's **Agent name**, the outer step is `invoke_agent support-bot`. Renaming the block on the canvas does not change it.
 
 A failed model or tool call is marked as failed, with its error.
 
@@ -89,6 +91,7 @@ A summary's model call shows inside it as a `chat <model>` step.
 | Attribute | What it holds |
 | :--- | :--- |
 | `gen_ai.operation.name` | `invoke_agent` |
+| `gen_ai.agent.name` | The Agent's **Agent name**. Not there when it is empty |
 | `gen_ai.provider.name`, `gen_ai.request.model` | The provider and model of the run |
 | `gen_ai.response.finish_reasons` | How the run ended |
 | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | The tokens of all its steps together |

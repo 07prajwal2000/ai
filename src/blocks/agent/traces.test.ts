@@ -26,7 +26,7 @@ const tool = (call: AgentTool["call"]) => ({
 /** an agent that calls `look` once, then answers */
 const runAgent = (
 	dest: FakeTelemetry,
-	params: { traces?: "obs"; recordContent?: boolean },
+	params: { traces?: "obs"; recordContent?: boolean; agentName?: string },
 	call: AgentTool["call"] = async () => "ok",
 ) =>
 	runBlock(agent, {
@@ -66,6 +66,25 @@ it("exports nothing and records the same run trace with no destination", async (
 	const with_ = await runAgent(fakeTelemetry(), { traces: "obs" });
 	const trace = (r: typeof without) => r.spans.map((s) => [s.name, s.attributes]);
 	expect(trace(without)).toEqual(trace(with_));
+});
+
+it("names the invoke_agent step after the Agent name, in the run trace and the export", async () => {
+	// blank is the same as empty
+	for (const [agentName, step, attr] of [
+		["support-bot", "invoke_agent support-bot", "support-bot"],
+		["  ", "invoke_agent", undefined],
+		[undefined, "invoke_agent", undefined],
+	]) {
+		const dest = fakeTelemetry();
+		const r = await runAgent(dest, { traces: "obs", agentName });
+		for (const spans of [dest.spans, r.spans]) {
+			const run = spans.find((x) => x.attributes?.["gen_ai.operation.name"] === "invoke_agent");
+			expect(run?.name).toBe(step!);
+			expect(run?.attributes?.["gen_ai.agent.name"]).toBe(attr);
+		}
+		// its model and tool calls stay inside it
+		expect(dest.spans.filter((x) => x.parent === step)).toHaveLength(3);
+	}
 });
 
 it("nests an agent run through a handle under the outer invoke_agent", async () => {

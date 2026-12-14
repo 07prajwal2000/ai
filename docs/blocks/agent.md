@@ -29,6 +29,7 @@ Everything [LLM Call](/blocks/llm-call#inputs) takes (AI integration, Model, Sys
 | **Memory** handle (bottom right) | No | | A [Memory](/blocks/memory) block, or any chain that loads and saves messages |
 | **On step** handle (top right) | No | | A chain that runs after every step with the step's details |
 | **On approval** handle (right) | No | | A chain that runs when the run holds tool calls for approval, with `{ pending }`. See [Tool approval](#tool-approval) |
+| Agent name (Settings tab) | No | | Names the run's trace step `invoke_agent <name>`, like `invoke_agent support-bot`, so a tracing tool can tell your agents apart and filter on them. See [Tracing](/concepts/tracing#invoke-agent) |
 | Context window (Settings tab) | No | `128000` | The model's context window in tokens. [Compaction](/concepts/compaction) thresholds are a share of it |
 | **Compaction** handle (top left) | No | | [Compactor](/blocks/compactor) and [Custom Compaction](/blocks/custom-compaction) blocks. Several run one after another, in handle order |
 
@@ -92,7 +93,7 @@ One step of `steps`, where the model called a tool:
 - The run stops when the caller disconnects or, while streaming, when the stream's client leaves.
 - Compaction never changes what is saved to **Memory**: every message is saved, and [Memory](/blocks/memory) stores the summary flagged so the next load starts from it. A strategy that fails, or returns messages that drop a system message or the latest user message or split a tool call from its result, leaves the conversation as it was. The step's `compactions` holds what happened, with the error.
 - With object output, the last step's answer must match the schema. The run is not repeated when it does not, since tools may already have acted.
-- The trace shows one `invoke_agent` step, with a `chat <model>` step per model call and an `execute_tool <name>` step per tool call inside it, and a `compaction <strategy>` step before each model call when **Compaction** is wired. See [Tracing](/concepts/tracing).
+- The trace shows one `invoke_agent` step (`invoke_agent <name>` with an **Agent name**), with a `chat <model>` step per model call and an `execute_tool <name>` step per tool call inside it, and a `compaction <strategy>` step before each model call when **Compaction** is wired. See [Tracing](/concepts/tracing).
 
 ## Tool approval
 
@@ -122,7 +123,7 @@ The same setting as on [LLM Call](/blocks/llm-call#fallback-models), with the sa
 
 Pick a **Traces destination** to also send this block's trace steps to an observability tool made for AI, such as Langfuse, apart from where the rest of your project's traces go. The list shows the project's observability integrations that can take traces. You do not need tracing turned on for the route.
 
-The whole run arrives as one `invoke_agent` step with its model calls, tool calls and compactions inside. The run's trace keeps its own copy. Left empty, nothing changes.
+The whole run arrives as one `invoke_agent` step (with its **Agent name**, when set) with its model calls, tool calls and compactions inside. The run's trace keeps its own copy. Left empty, nothing changes.
 
 An AI block inside a tool's chain, such as a second Agent, shows up under the outer `invoke_agent` when it has a **Traces destination** too. Its steps are not sent when its own setting is empty. Other blocks in the chain (HTTP, database and so on) are not sent: they stay in the run's trace and the project's destination.
 

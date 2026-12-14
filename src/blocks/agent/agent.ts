@@ -65,6 +65,7 @@ Everything **LLM Call** takes (AI integration, Model, System prompt, Prompt, Mes
 
 | Name | Required | Default | What it does |
 | :--- | :--- | :--- | :--- |
+| Agent name (Settings tab) | No | | Names the run's trace step \`invoke_agent <name>\`, to tell agents apart |
 | Max steps (Tools tab) | No | \`10\` | The most model calls in one run. Each step is one call, plus the tools it asked for |
 | Stop on tools (Tools tab) | No | | Tool names: the run ends right after one of them was called |
 | Tool choice (Tools tab) | No | \`auto\` | \`auto\` lets the model choose, \`required\` makes it call a tool every step, \`none\` turns tools off |
@@ -117,7 +118,7 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 - The run stops when the caller disconnects or, while streaming, when the stream's client leaves.
 - Compaction never changes what is saved to **Memory**: every message is saved. A strategy that fails, or returns messages that drop a system message or the latest user message or split a tool call from its result, leaves the conversation as it was. The step's \`compactions\` holds what happened, with the error.
 - With object output, the last step's answer must match the schema. The run is not repeated when it does not, since tools may already have acted.
-- The trace shows one \`invoke_agent\` step, with a \`chat <model>\` step per model call and an \`execute_tool <name>\` step per tool call inside it, and a \`compaction <strategy>\` step before each model call when **Compaction** is wired.
+- The trace shows one \`invoke_agent\` step (\`invoke_agent <name>\` with an **Agent name**), with a \`chat <model>\` step per model call and an \`execute_tool <name>\` step per tool call inside it, and a \`compaction <strategy>\` step before each model call when **Compaction** is wired.
 - With a **Traces destination**, the same steps are also sent there, apart from the project's own destination. An AI block in a tool's chain that has one too shows up inside this run's \`invoke_agent\` step.
 
 ## Tool approval
@@ -143,6 +144,12 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 	tabs: ["General", "Tools", "Settings", "Streaming"],
 	params: {
 		...modelParams,
+		agentName: param.string({
+			label: "Agent name",
+			description:
+				"Names this agent's trace step `invoke_agent <name>`, to tell agents apart. Empty: `invoke_agent`",
+			tab: "Settings",
+		}),
 		maxSteps: param.number({
 			label: "Max steps",
 			default: 10,
@@ -330,8 +337,9 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 		// a failing On step chain ends the run: the AI SDK would swallow its error
 		const stop = new AbortController();
 		let stepError: unknown;
+		const agentName = p.agentName?.trim();
 		const r = await ctx.span(
-			"invoke_agent",
+			agentName ? `invoke_agent ${agentName}` : "invoke_agent",
 			async (span) => {
 				const r = await callModel(ctx, p, tracing, {
 					messages: resumeInput ? past : [...past, ...input],
@@ -375,7 +383,13 @@ Entrypoint → Agent (Prompt: js:input.body.message, SSE handle: js:input.sse)
 				});
 				return r;
 			},
-			{ attributes: { "gen_ai.operation.name": "invoke_agent" }, tracer: tracing.tracer },
+			{
+				attributes: {
+					"gen_ai.operation.name": "invoke_agent",
+					...(agentName && { "gen_ai.agent.name": agentName }),
+				},
+				tracer: tracing.tracer,
+			},
 		);
 
 		const run = { steps, usage: r.usage, finishReason: r.finishReason };
